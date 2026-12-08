@@ -1294,6 +1294,12 @@ static void get_pos_cmds(long period)
 
     /* RUN MOTION CALCULATIONS: */
 
+    /* DELTAsort position override: outside teleop (machine off, motion disabled,
+       homing, coordinated mode) a commit is discarded, never kept for later (axis.c) */
+    if (emcmotStatus->motion_state != EMCMOT_MOTION_TELEOP) {
+        axis_override_discard(*(emcmot_hal_data->override_seq));
+    }
+
     /* run traj planner code depending on the state */
     switch ( emcmotStatus->motion_state) {
     case EMCMOT_MOTION_FREE:

@@ -732,6 +732,28 @@ void axis_override_hold(void)
     override_hold = true;
 }
 
+/* Called every servo cycle while motion is not in teleop (machine off, motion
+ * disabled, homing, coordinated mode). A commit made now is discarded: the
+ * commit counter and the targets are taken as already seen, so the first
+ * enabled teleop cycle finds no new move and stays held, with the planner at
+ * the measured position and zero velocity. Before, a seq change made while
+ * disabled (a host racing a power loss) was latched as a new move at the first
+ * enabled cycle and released the hold: the stale target ran as soon as the
+ * power came back (DELTAsim hazard campaign F1/F2/F3, 2026-12-07). */
+void axis_override_discard(unsigned int seq)
+{
+    int n;
+    axis_override_set_seq(seq);
+    last_seq = override_seq;
+    for (n = 0; n < EMCMOT_MAX_AXIS; n++) {
+        last_target[n] = axis_get_pos_cmd_override(n);
+        last_vel[n] = axis_get_vel_cmd_override(n);
+        axis_array[n].teleop_tp.enable = 0;
+        axis_array[n].teleop_tp.curr_vel = 0.0;
+    }
+    override_hold = true;
+}
+
 bool axis_override_is_held(void)
 {
     return override_hold;
@@ -768,6 +790,7 @@ int axis_calc_motion(double servo_period)
     double dist[EMCMOT_MAX_AXIS];
     double total_dist = 0.0;
     int new_move = 0;
+    int any_enabled = 0;
     int n;
 
     /* distances of the ENABLED axes only (disabled/unused axes must not
@@ -778,6 +801,7 @@ int axis_calc_motion(double servo_period)
         if (!axis_get_pos_cmd_override_enable(n)) {
             continue;
         }
+        any_enabled = 1;
         double target = axis_get_pos_cmd_override(n);
         dist[n] = fabs(target - axis_array[n].teleop_tp.curr_pos);
         total_dist += dist[n] * dist[n];
@@ -791,7 +815,9 @@ int axis_calc_motion(double servo_period)
        never latched half-written, and re-sending the same target resumes */
     if (seq_mode && override_seq != last_seq) {
         last_seq = override_seq;
-        new_move = 1;
+        /* a commit while no axis has the override enabled (amps not enabled yet)
+           is discarded like one made outside teleop */
+        new_move = any_enabled;
     }
 
     if (new_move || first_move) {

@@ -62,6 +62,7 @@ bool axis_override_is_held(void);
 void axis_override_set_target_ok(bool ok);
 void axis_override_reject_step(void);
 void axis_override_set_seq(unsigned int seq);
+void axis_override_discard(unsigned int seq);
 
 
 #ifdef __cplusplus
